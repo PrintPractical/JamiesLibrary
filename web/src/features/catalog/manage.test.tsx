@@ -346,6 +346,16 @@ describe("Catalog", () => {
     expect(screen.getByRole("link", { name: "Add a book" })).toHaveAttribute("href", "/catalog/new");
   });
 
+  test("only a catalog with neither a search nor a location says there are no books yet", async () => {
+    const none = { body: { books: [], total: 0, page: 1, page_size: 50 } };
+    server({ "GET /api/books": none, "GET /api/books?location=3": none });
+    await renderApp("/catalog");
+    expect(await screen.findByRole("heading", { name: "No books yet" })).toBeInTheDocument();
+    await userEvent.selectOptions(await screen.findByLabelText("Location"), "Attic");
+    expect(await screen.findByRole("heading", { name: "Nothing found" })).toBeInTheDocument();
+    expect(screen.queryByText("No books yet")).toBeNull();
+  });
+
   test("a patron is not shown the management screens", async () => {
     fakeServer({ "GET /api/me": { body: meOf("patron") } });
     await renderApp("/catalog/locations");

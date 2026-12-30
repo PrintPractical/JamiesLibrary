@@ -13,11 +13,23 @@ You need the **Browse** permission (`catalog.browse`) to browse while signed in.
 
 Open **Browse** (`/browse`). With nothing typed in, it lists every book, a page at a time, with **Previous** and **Next** under the list when there is more than one page. Each row shows the cover, the title, the authors and whether the book can be borrowed now.
 
-Type words into **Search the library** and press **Search**. Words are looked for in titles and authors, so `austen` and `pride` both work. A whole ISBN, with or without hyphens, finds that book exactly. A search can be up to 200 characters. The address bar holds the search, so you can bookmark a search and the browser's back button returns to it.
+Type words into **Search the library** and press **Search**. Words are looked for in titles and authors, so `austen` and `pride` both work. A whole ISBN, with or without hyphens, finds that book exactly. A search can be up to 200 characters.
 
 Signed in, a **Location** list appears beside the search whenever the library has a named location (a new library has one, "Main shelf"; others might be a room or a branch). Choose one to see only the books that have a copy there; **All locations** removes the filter.
 
-If nothing matches, the page says so and suggests checking the spelling or using fewer words. A new library with no books says "There are no books in the library yet."
+The **Sort** list puts the books in one of three orders:
+
+| Order | What comes first |
+|---|---|
+| **Title (A to Z)** | Titles from A to Z, as they are written, so `The Hobbit` is under T. This is the order you start with. |
+| **Author (A to Z)** | Authors from A to Z by the last name of a book's first author, so `Jane Austen` is under A. |
+| **Newest addition** | The books most recently added to the catalog. A further copy of an older book doesn't move it up. |
+
+How authors' names are sorted, and why `Ursula K. Le Guin` is under G, is in [The order of books](guide-catalog.md#the-order-of-books).
+
+Search, location and order work together, and changing any of them starts again at the first page. The address bar holds all three and the page, so you can bookmark what you see, and the browser's back button returns to it.
+
+If nothing matches, the page says so, names the search and the location, and suggests what to change. A new library with no books says "There are no books in the library yet."
 
 Each row says one of:
 
@@ -49,6 +61,6 @@ Anyone signed in who may read the catalog sees a book's average rating, how many
 
 ## Without an account: the public catalog
 
-If an administrator turns on **Public catalog** in Settings, anyone can open `/browse` and a book's page without signing in. A visitor sees the title, authors, ISBN, description, cover, how many copies are on the shelf and the average rating. They don't see the location of copies, due dates, patrons, or any review: where the reviews would be, the page says **Sign in to read what others thought of this book**. A visitor can search by words only; the location list is for signed-in people.
+If an administrator turns on **Public catalog** in Settings, anyone can open `/browse` and a book's page without signing in. A visitor sees the title, authors, ISBN, description, cover, how many copies are on the shelf and the average rating. They don't see the location of copies, due dates, patrons, or any review: where the reviews would be, the page says **Sign in to read what others thought of this book**. A visitor can search and choose any of the three orders; the location list is for signed-in people.
 
 When the public catalog is off, which is the default, a visitor who opens either address is sent to the sign-in page. See [What patrons can do](guide-admin.md#what-patrons-can-do-self-checkout-and-the-public-catalog).
