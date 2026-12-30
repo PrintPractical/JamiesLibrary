@@ -79,15 +79,15 @@ func (p *publicRoutes) books(r *http.Request, bs []catalog.Book) ([]publicBook, 
 	return out, nil
 }
 
-// search takes only q and page: the location filter would let a visitor probe
-// location names, so it is not offered here.
+// search takes only q, sort and page: the location filter would let a visitor
+// probe location names, so it is not offered here and a location is ignored.
 func (p *publicRoutes) search(w http.ResponseWriter, r *http.Request) {
 	page, err := intQuery(r, "page")
 	if err != nil || page > 1<<31 {
 		WriteError(w, r, apperr.OnField(apperr.Invalid, "page", "That is not a valid page."))
 		return
 	}
-	res, err := p.cat.Search(r.Context(), r.URL.Query().Get("q"), 0, int(page))
+	res, err := p.cat.Search(r.Context(), r.URL.Query().Get("q"), 0, catalog.Order(r.URL.Query().Get("sort")), int(page))
 	if err != nil {
 		WriteError(w, r, err)
 		return

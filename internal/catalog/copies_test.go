@@ -79,7 +79,7 @@ func TestTwoCopiesInDifferentLocations(t *testing.T) {
 	if cs[1].Number != 2 || cs[1].LocationName != "Study" || cs[1].Condition != "worn" || !cs[1].OnLoan {
 		t.Errorf("copy 2 = %+v", cs[1])
 	}
-	r, _ := s.Search(ctx, "", study.ID, 1)
+	r, _ := s.Search(ctx, "", study.ID, "", 1)
 	if r.Total != 1 {
 		t.Errorf("search by location found %d books", r.Total)
 	}

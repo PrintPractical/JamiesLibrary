@@ -352,6 +352,56 @@ func TestSearchPages(t *testing.T) {
 	}
 }
 
+// addSortBooks adds three books whose title, author and newest orders all differ, each with a copy
+// in its own location, and returns the ID of the location of "Beloved".
+func (c *catSite) addSortBooks() int64 {
+	c.t.Helper()
+	var loc catalog.Location
+	for _, b := range [][2]string{{"Beloved", "Toni Morrison"}, {"Emma", "Austen, Jane"}, {"Apology", "Plato"}} {
+		book, err := c.cat.CreateBook(ctxBG, 1, catalog.BookInput{Title: b[0], Authors: []string{b[1]}})
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		l, err := c.cat.CreateLocation(ctxBG, 1, "Shelf of "+b[0])
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		if _, err := c.cat.AddCopy(ctxBG, 1, book.ID, catalog.CopyInput{LocationID: l.ID}); err != nil {
+			c.t.Fatal(err)
+		}
+		if b[0] == "Beloved" {
+			loc = l
+		}
+	}
+	return loc.ID
+}
+
+// sortCases is what each address gives of the books of addSortBooks, signed in or not.
+var sortCases = map[string]string{
+	"":             "[Apology Beloved Emma]",
+	"?sort=":       "[Apology Beloved Emma]",
+	"?sort=title":  "[Apology Beloved Emma]",
+	"?sort=author": "[Emma Beloved Apology]",
+	"?sort=newest": "[Apology Emma Beloved]",
+}
+
+func TestSearchSorts(t *testing.T) {
+	c := newCatSite(t)
+	loc := c.addSortBooks()
+	for q, want := range sortCases {
+		if got := decodeAs[searchBody](t, c.req("GET", "/api/books"+q, c.pat, ""), 200); fmt.Sprint(titles(got)) != want {
+			t.Errorf("%q: %v, want %s", q, titles(got), want)
+		}
+	}
+	got := decodeAs[searchBody](t, c.req("GET", fmt.Sprintf("/api/books?q=e&location=%d&sort=author", loc), c.pat, ""), 200)
+	if fmt.Sprint(titles(got)) != "[Beloved]" {
+		t.Errorf("search, location and order: %v", titles(got))
+	}
+	if rec := c.req("GET", "/api/books?sort=bogus", c.pat, ""); rec.Code != 422 || !strings.Contains(rec.Body.String(), `"field":"sort"`) {
+		t.Errorf("unknown order: %d %s", rec.Code, rec.Body)
+	}
+}
+
 // CAT-8 "Filter by location": only books with a copy in the chosen location are listed.
 func TestCAT8_FilterByLocation(t *testing.T) {
 	c := newCatSite(t)
