@@ -8,6 +8,7 @@ This guide is for librarians: anyone with the **Manage the catalog** permission 
 - [When the lookup can't be reached](#when-the-lookup-cant-be-reached)
 - [Copies and how they are identified](#copies-and-how-they-are-identified)
 - [Locations](#locations)
+- [The order of books](#the-order-of-books)
 - [Change or remove a book or copy](#change-or-remove-a-book-or-copy)
 - [Print labels](#print-labels)
 - [Search, book pages and reviews](#search-book-pages-and-reviews)
@@ -15,7 +16,7 @@ This guide is for librarians: anyone with the **Manage the catalog** permission 
 
 ## Where things are
 
-**Catalog** in the side bar (or the tab bar on a phone) opens `/catalog`. It has three buttons, **Add a book**, **Locations** and **Print labels**, and a search box, **Find a book to change**, that takes a title, author or ISBN and lists the matching books. Select a book to change it. A book's ordinary page (`/books/ID`) also has a **Change this book** button for you.
+**Catalog** in the side bar (or the tab bar on a phone) opens `/catalog`. It has three buttons, **Add a book**, **Locations** and **Print labels**, and a search box, **Find a book to change**, that takes a title, author or ISBN and lists the matching books. Beside it are the same **Location** and **Sort** lists as on **Browse**: see [Browse and search](guide-browsing.md#browse-and-search). Select a book to change it. A book's ordinary page (`/books/ID`) also has a **Change this book** button for you.
 
 ## Add a book
 
@@ -86,7 +87,17 @@ Every copy lives in one named location, such as a room, a shelf or a branch. A n
 - **Rename** changes the name for every copy there.
 - **Delete** works only on an empty location. If it holds copies the page says how many and offers to **move them** to another location and delete this one in one step. With no other location, add one first.
 
-Browsing can be limited to a location, once the library has more than one.
+The **Location** list on **Browse** and on **Catalog** shows only the books with a copy in the location you choose. Visitors without an account never see it.
+
+## The order of books
+
+**Sort** on **Browse** and on **Catalog** offers three orders:
+
+- **Title (A to Z)**, the order one starts with. Titles sort as written, so `The Hobbit` is under T.
+- **Author (A to Z)**, by the last name of the book's first author. That is the part before a comma if the name has one, otherwise the last word, so `Austen, Jane` and `Jane Austen` sort together under A.
+- **Newest addition**, by when the book was first added to the catalog. Adding a further copy doesn't move it up.
+
+**A limit:** a last name of several words sorts under its last word, so `Ursula K. Le Guin` is under G, not L. Staff can't correct this yet: writing the name as `Le Guin, Ursula K.` would put it under L, but the forms for adding and changing a book split author names at commas and would make two authors of it.
 
 ## Change or remove a book or copy
 

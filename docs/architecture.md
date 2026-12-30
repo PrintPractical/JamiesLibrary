@@ -96,13 +96,22 @@ None of the catalog, the settings or the barcode package is wired to an API rout
 
 **ISBNs.** `ParseISBN` accepts ISBN-10 or ISBN-13, with or without hyphens or spaces (a final `X` only on an ISBN-10), checks the check digit, and stores ISBN-13; an ISBN-13 must start with 978 or 979. Two books in the catalog cannot share an ISBN: the second is refused with a `DuplicateISBN` error that carries the existing book's ID, so a screen can offer that book. A removed book gives its ISBN back.
 
-**Search.** `Search(query, locationID, page)`:
+**Search.** `Search(query, locationID, order, page)`:
 
 - an empty query lists every book;
 - a query that is a valid ISBN matches that ISBN exactly;
 - otherwise the query is split into words (at spaces and periods, so "J.R.R. Tolkien" finds "J. R. R. Tolkien"), and every word must appear, ignoring case, in the title or an author's name (these are held lower-cased in `books.search_text`). `%`, `_` and `\` match themselves;
 - a location filter keeps books with a copy there;
-- the query is at most 200 characters and 10 words; results are in title order, 50 to a page, and carry the total count.
+- the query is at most 200 characters and 10 words; results come 50 to a page and carry the total count;
+- the order is `title` (the default when empty), `author` or `newest`, which `GET /api/books` and `GET /api/public/books` take as `sort`; any other is refused with `invalid` on the field `sort`. Every order ends in the book's ID, so walking the pages gives each book exactly once.
+
+| order | sorts by |
+|---|---|
+| `title` | `search_text`: the title as written, ignoring case |
+| `author` | `author_key(search_text)`, then `search_text` |
+| `newest` | the book's `created_at`, latest first. Adding a copy or editing the book does not change it |
+
+**The author key** (`authorKey` in `order.go`) is the last name of the book's first author, then the rest of the name. The last name is the part before the first comma, otherwise the last word, so "Austen, Jane" and "Jane Austen" sort together, and "Ursula K. Le Guin" is under G. The key is worked out while sorting and not stored: it follows from `search_text`, so it cannot go stale, books that are already there need no migration, and it is quick enough (`TestSearchOver20000BooksIsFast` holds every order to 200 ms). SQL reaches it as the function `author_key`, which the catalog registers through `store.RegisterTextFunc`, since only the store knows the database driver.
 
 **Counts for lists.** A list of books gets each book's copies and copies on loan from `Service.CountsFor(ids)`: one `GROUP BY` statement over `copies` left-joined to open loans, however many books the page has, so the counts come from a single snapshot and never mix in a check-out made meanwhile. The signed-in Browse and search list reads only these counts. The public catalog's list also reads the ratings, from `reviews.Summaries(ids)`, one further statement.
 

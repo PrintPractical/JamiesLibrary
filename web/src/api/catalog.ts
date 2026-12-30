@@ -108,15 +108,25 @@ function query(params: Record<string, string | number>): string {
   return s ? `?${s}` : "";
 }
 
+/** The orders a list of books can be in. Title is the one the server uses when none is named. */
+export type Order = "title" | "author" | "newest";
+
+/** Which books to list. No words lists every book, location 0 is any, and pages count from 1. */
+export type BookQuery = { q: string; location: number; sort: Order; page: number };
+
+/** The address of a search, with what the server assumes anyway left out. */
+const search = (path: string, { q, location, sort, page }: BookQuery) =>
+  `${path}${query({ q, location, sort: sort === "title" ? "" : sort, page: page > 1 ? page : 0 })}`;
+
 /** Search (or browse, with no term) as a signed-in user, optionally in one location (CAT-2, CAT-8). */
-export async function searchBooks(q: string, location: number, page: number, signal?: AbortSignal): Promise<SearchPage> {
-  const r = await api<Paged<MemberSummary>>(`/api/books${query({ q, location, page: page > 1 ? page : 0 })}`, { signal });
+export async function searchBooks(what: BookQuery, signal?: AbortSignal): Promise<SearchPage> {
+  const r = await api<Paged<MemberSummary>>(search("/api/books", what), { signal });
   return { books: r.books.map(card), total: r.total, page: r.page, perPage: r.page_size };
 }
 
 /** Search as a visitor, under the public catalog (ACCESS-4). There is no location filter. */
-export async function searchPublic(q: string, page: number, signal?: AbortSignal): Promise<SearchPage> {
-  const r = await api<Paged<PublicBook>>(`/api/public/books${query({ q, page: page > 1 ? page : 0 })}`, { signal });
+export async function searchPublic(what: Omit<BookQuery, "location">, signal?: AbortSignal): Promise<SearchPage> {
+  const r = await api<Paged<PublicBook>>(search("/api/public/books", { ...what, location: 0 }), { signal });
   return { books: r.books.map(publicCard), total: r.total, page: r.page, perPage: r.page_size };
 }
 

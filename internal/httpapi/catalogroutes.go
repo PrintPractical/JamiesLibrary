@@ -174,7 +174,7 @@ func (c *catalogRoutes) search(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, apperr.OnField(apperr.Invalid, "page", "That is not a valid page."))
 		return
 	}
-	res, err := c.cat.Search(r.Context(), r.URL.Query().Get("q"), loc, int(page))
+	res, err := c.cat.Search(r.Context(), r.URL.Query().Get("q"), loc, catalog.Order(r.URL.Query().Get("sort")), int(page))
 	if err != nil {
 		WriteError(w, r, err)
 		return

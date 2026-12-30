@@ -39,6 +39,9 @@ type screen struct {
 // (time has moved on), reviews, covers, a logo, patrons and an unknown copy.
 func sweepWorld(t *testing.T) (*world, int64) {
 	w := newWorld(t)
+	// A location's name as long as one may be (100 characters): it is in the lists to search by and beside the copies.
+	long := "The large bookcase on the left-hand side of the upstairs landing, next to the door of a reading room"
+	w.root.want(200, "PUT", fmt.Sprintf("/api/locations/%d", w.locID), map[string]string{"name": long})
 	// A few more books, copies and patrons, so lists have rows and wrap.
 	for i := 0; i < 6; i++ {
 		b := w.newBook()
@@ -149,9 +152,10 @@ func TestEveryScreenFitsAPhoneAndADesktop(t *testing.T) {
 	w, book := sweepWorld(t)
 	bk := fmt.Sprint(book)
 	cover := fmt.Sprint(w.coverBook)
+	located := fmt.Sprintf("?location=%d", w.locID)
 
 	patron := []screen{
-		{Path: "/"}, {Path: "/browse"}, {Path: "/browse?q=fixture"}, {Path: "/books/" + bk}, {Path: "/books/" + cover},
+		{Path: "/"}, {Path: "/browse"}, {Path: "/browse?q=fixture"}, {Path: "/browse" + located + "&sort=author"}, {Path: "/books/" + bk}, {Path: "/books/" + cover},
 		{Path: "/card"}, {Path: "/loans"}, {Path: "/checkout"}, {Path: "/account"},
 		{Path: "/no/such/page"},
 		// Staff screens are not a patron's: they end at the patron's home.
@@ -160,7 +164,7 @@ func TestEveryScreenFitsAPhoneAndADesktop(t *testing.T) {
 	staff := []screen{
 		{Path: "/desk", Redirect: "/desk/checkout"}, {Path: "/desk/checkout"}, {Path: "/desk/checkin"}, {Path: "/desk/patrons"},
 		{Path: fmt.Sprintf("/desk/patrons/%d", w.pa.ID)}, {Path: "/desk/overdue"},
-		{Path: "/catalog"}, {Path: "/catalog/new"}, {Path: "/catalog/books/" + bk}, {Path: "/catalog/locations"},
+		{Path: "/catalog"}, {Path: "/catalog" + located + "&sort=newest"}, {Path: "/catalog/new"}, {Path: "/catalog/books/" + bk}, {Path: "/catalog/locations"},
 		{Path: "/catalog/labels?book=" + bk}, {Path: "/more", WideTo: "/desk/checkout"}, {Path: "/account"},
 		{Path: "/browse"}, {Path: "/books/" + bk}, {Path: "/books/" + cover}, {Path: "/loans"}, {Path: "/card"}, {Path: "/"},
 	}
@@ -180,7 +184,7 @@ func TestEveryScreenFitsAPhoneAndADesktop(t *testing.T) {
 		w.root.mustSignIn("root", adminPassword) // the sessions ran out when time moved on
 		w.root.want(200, "PUT", "/api/admin/settings", map[string]any{"public_catalog": true})
 		sweep(t, w, "visitor-public", "", []screen{
-			{Path: "/browse"}, {Path: "/browse?q=fox"}, {Path: "/books/" + cover}, screen{Path: "/"}.redirect("/browse"),
+			{Path: "/browse"}, {Path: "/browse?q=fox"}, {Path: "/browse?sort=author"}, {Path: "/books/" + cover}, screen{Path: "/"}.redirect("/browse"),
 			{Path: "/signin"}, {Path: "/desk", Redirect: "/signin"},
 		})
 	})

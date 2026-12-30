@@ -70,7 +70,7 @@ func titles(r SearchResult) []string {
 
 func search(t *testing.T, s *Service, q string) SearchResult {
 	t.Helper()
-	r, err := s.Search(ctx, q, 0, 1)
+	r, err := s.Search(ctx, q, 0, "", 1)
 	if err != nil {
 		t.Fatalf("Search(%q): %v", q, err)
 	}
@@ -336,7 +336,7 @@ func TestSearchWordsMayBeSpreadAcrossTitleAndAuthors(t *testing.T) {
 	if r := search(t, s, "..."); r.Total != 0 {
 		t.Error("periods only should be searched as written")
 	}
-	_, err := s.Search(ctx, "a b c d e f g h i j k", 0, 1)
+	_, err := s.Search(ctx, "a b c d e f g h i j k", 0, "", 1)
 	wantField(t, err, apperr.Invalid, "q")
 }
 
@@ -350,12 +350,12 @@ func TestControlAndDirectionCharactersAreRefused(t *testing.T) {
 		_, err = s.CreateLocation(ctx, 1, bad)
 		wantField(t, err, apperr.Invalid, "name")
 		if bad != "line\nbreak" {
-			_, err = s.Search(ctx, bad, 0, 1)
+			_, err = s.Search(ctx, bad, 0, "", 1)
 			wantField(t, err, apperr.Invalid, "q")
 		}
 	}
 	add(t, s, "T", "A")
-	if _, err := s.Search(ctx, "\x00", 0, 1); err == nil {
+	if _, err := s.Search(ctx, "\x00", 0, "", 1); err == nil {
 		t.Error("NUL in a search was accepted")
 	}
 	// A description keeps its line breaks.
@@ -403,7 +403,7 @@ func TestSearchTermIsLiteralAndBounded(t *testing.T) {
 	if r := search(t, s, strings.Repeat("a", MaxSearchTerm)); r.Total != 0 {
 		t.Error("a 200-character term should be accepted")
 	}
-	_, err := s.Search(ctx, strings.Repeat("é", MaxSearchTerm+1), 0, 1)
+	_, err := s.Search(ctx, strings.Repeat("é", MaxSearchTerm+1), 0, "", 1)
 	wantField(t, err, apperr.Invalid, "q")
 }
 
@@ -413,9 +413,9 @@ func TestSearchPagesAreFiftyWithATotal(t *testing.T) {
 		add(t, s, fmt.Sprintf("Book %03d", i), "A")
 	}
 	r1 := search(t, s, "book")
-	r3, _ := s.Search(ctx, "book", 0, 3)
-	r4, _ := s.Search(ctx, "book", 0, 4)
-	r0, _ := s.Search(ctx, "book", 0, -5)
+	r3, _ := s.Search(ctx, "book", 0, "", 3)
+	r4, _ := s.Search(ctx, "book", 0, "", 4)
+	r0, _ := s.Search(ctx, "book", 0, "", -5)
 	if r1.Total != 120 || len(r1.Books) != 50 || r1.Books[0].Title != "Book 000" || r1.PageSize != 50 {
 		t.Fatalf("page 1: total %d, %d books", r1.Total, len(r1.Books))
 	}
@@ -428,7 +428,7 @@ func TestSearchPagesAreFiftyWithATotal(t *testing.T) {
 	if r0.Page != 1 || r0.Books[0].Title != "Book 000" {
 		t.Fatal("a page below 1 is page 1")
 	}
-	_, err := s.Search(ctx, "", 0, 1<<40)
+	_, err := s.Search(ctx, "", 0, "", 1<<40)
 	wantField(t, err, apperr.Invalid, "page")
 }
 
@@ -527,21 +527,23 @@ func TestSearchOver20000BooksIsFast(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{"collected", "surname17", "zzz", "volume 19999", ""} {
-		start := time.Now()
-		r, err := s.Search(ctx, q, 0, 1)
-		took := time.Since(start)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("search %q: %d found in %v", q, r.Total, took)
-		if want := map[string]int{"collected": 20000, "zzz": 0}; q == "collected" || q == "zzz" {
-			if r.Total != want[q] {
-				t.Errorf("search %q found %d, want %d", q, r.Total, want[q])
+		for _, o := range allOrders {
+			start := time.Now()
+			r, err := s.Search(ctx, q, 0, o, 1)
+			took := time.Since(start)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		// The race detector slows the code several times, so wall time is only asserted without it.
-		if !raceEnabled && took > 200*time.Millisecond {
-			t.Errorf("search %q (%d found) took %v, over 200ms", q, r.Total, took)
+			t.Logf("search %q by %s: %d found in %v", q, o, r.Total, took)
+			if want := map[string]int{"collected": 20000, "zzz": 0}; q == "collected" || q == "zzz" {
+				if r.Total != want[q] {
+					t.Errorf("search %q by %s found %d, want %d", q, o, r.Total, want[q])
+				}
+			}
+			// The race detector slows the code several times, so wall time is only asserted without it.
+			if !raceEnabled && took > 200*time.Millisecond {
+				t.Errorf("search %q by %s (%d found) took %v, over 200ms", q, o, r.Total, took)
+			}
 		}
 	}
 }

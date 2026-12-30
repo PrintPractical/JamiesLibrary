@@ -1,5 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import { AppRoutes } from "../../app/routes";
+import { SessionProvider } from "../../app/session";
 import { apiError, fakeServer, library, meOf, renderApp, signedOut } from "../../testing";
 
 afterEach(() => {
@@ -125,6 +128,23 @@ describe("Browse", () => {
     expect(calls.map((c) => c.path)).toContain("/api/books?page=2");
   });
 
+  it("ACCESS-4 a visitor can sort, and a location in the address is neither shown nor asked for", async () => {
+    const book = (title: string) => ({ id: 1, title, authors: [], isbn: "", description: "", cover_url: "", available_copies: 0, total_copies: 1, rating_average: 0, rating_count: 0 });
+    const calls = fakeServer({
+      "GET /api/me": signedOut(),
+      "GET /api/library": { body: { ...library, public_catalog: true } },
+      "GET /api/public/books?sort=author": { body: page([book("Dune")]) },
+      "GET /api/public/books?sort=newest": { body: page([book("Emma")]) },
+    });
+    await renderApp("/browse?location=2&sort=author");
+    await row("Dune");
+    expect(screen.getByLabelText("Sort")).toHaveDisplayValue("Author (A to Z)");
+    await userEvent.selectOptions(screen.getByLabelText("Sort"), "Newest addition");
+    await row("Emma");
+    expect(screen.queryByLabelText("Location")).toBeNull();
+    expect(calls.every((c) => !c.path.includes("location") && !c.path.startsWith("/api/books"))).toBe(true);
+  });
+
   it("ACCESS-4 a visitor searches /api/public/ with no location filter", async () => {
     const calls = fakeServer({
       "GET /api/me": signedOut(),
@@ -138,6 +158,161 @@ describe("Browse", () => {
     expect(screen.getByText(/Unavailable/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Location")).toBeNull();
     expect(calls.every((c) => !c.path.startsWith("/api/books") && !c.path.startsWith("/api/locations"))).toBe(true);
+  });
+});
+
+/** Stands in for the browser's address bar and back button. */
+function BrowserBar() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <div>
+      <output data-testid="address">{pathname + search}</output>
+      <button type="button" onClick={() => navigate(-1)}>
+        The browser's back
+      </button>
+    </div>
+  );
+}
+
+function renderWithBar(path: string) {
+  render(
+    <SessionProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+        <BrowserBar />
+      </MemoryRouter>
+    </SessionProvider>,
+  );
+}
+
+describe.each([
+  { path: "/browse", box: "Search the library", role: "patron" as const },
+  { path: "/catalog", box: "Find a book to change", role: "librarian" as const },
+])("CAT-2, CAT-8 The search bar on $path", ({ path, box, role }) => {
+  /** A server that answers these searches ("" is the plain list), each with one book named after its own search. */
+  const serve = (...searches: string[]) =>
+    fakeServer({
+      ...member(role),
+      "GET /api/locations": { body: locations },
+      ...Object.fromEntries(
+        searches.map((s) => [`GET /api/books${s}`, { body: page([summary(1, `Book for ${s || "all"}.`)], { total: 120, page: Number(new URLSearchParams(s).get("page")) || 1 }) }]),
+      ),
+    });
+  const shows = (search: string) => screen.findByText(`Book for ${search || "all"}.`, { selector: ".book-title" });
+  const address = () => screen.getByTestId("address").textContent;
+  const back = () => userEvent.click(screen.getByRole("button", { name: "The browser's back" }));
+  const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole("option").map((o) => o.textContent);
+
+  it("offers every location and the three orders, and starts with all locations by title", async () => {
+    serve("");
+    renderWithBar(path);
+    await shows("");
+    expect(await screen.findByLabelText("Location")).toHaveDisplayValue("All locations");
+    expect(options("Location")).toEqual(["All locations", "Study", "Kitchen"]);
+    expect(screen.getByLabelText("Sort")).toHaveDisplayValue("Title (A to Z)");
+    expect(options("Sort")).toEqual(["Title (A to Z)", "Author (A to Z)", "Newest addition"]);
+  });
+
+  it("search, location and order work together, and going back undoes them one at a time", async () => {
+    serve("", "?q=hobb", "?q=hobb&location=2", "?q=hobb&location=2&sort=author");
+    renderWithBar(path);
+    await shows("");
+    await userEvent.type(screen.getByLabelText(box), "hobb{Enter}");
+    await shows("?q=hobb");
+    await userEvent.selectOptions(screen.getByLabelText("Location"), "Kitchen");
+    await shows("?q=hobb&location=2");
+    await userEvent.selectOptions(screen.getByLabelText("Sort"), "Author (A to Z)");
+    await shows("?q=hobb&location=2&sort=author");
+    expect(address()).toBe(`${path}?q=hobb&location=2&sort=author`);
+
+    await back();
+    await shows("?q=hobb&location=2");
+    expect(screen.getByLabelText("Sort")).toHaveDisplayValue("Title (A to Z)");
+    expect(screen.getByLabelText("Location")).toHaveDisplayValue("Kitchen");
+    await back();
+    await shows("?q=hobb");
+    expect(screen.getByLabelText("Location")).toHaveDisplayValue("All locations");
+    expect(screen.getByLabelText(box)).toHaveValue("hobb");
+    await back();
+    await shows("");
+    expect(screen.getByLabelText(box)).toHaveValue("");
+    expect(address()).toBe(path);
+  });
+
+  it("words typed but not yet searched for go along with a choice, so the box always fits the results", async () => {
+    serve("", "?q=hobb&sort=newest");
+    renderWithBar(path);
+    await shows("");
+    await userEvent.type(screen.getByLabelText(box), "hobb");
+    await userEvent.selectOptions(screen.getByLabelText("Sort"), "Newest addition");
+    await shows("?q=hobb&sort=newest");
+    expect(screen.getByLabelText(box)).toHaveValue("hobb");
+  });
+
+  it("paging keeps the search, location and order", async () => {
+    serve("?q=a&location=1&sort=newest", "?q=a&location=1&sort=newest&page=2");
+    renderWithBar(`${path}?q=a&location=1&sort=newest`);
+    await shows("?q=a&location=1&sort=newest");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await shows("?q=a&location=1&sort=newest&page=2");
+    expect(address()).toBe(`${path}?q=a&location=1&sort=newest&page=2`);
+  });
+
+  it.each([
+    { label: "Location", choice: "Kitchen", then: "?q=a&location=2&sort=author" },
+    { label: "Location", choice: "All locations", then: "?q=a&sort=author" },
+    { label: "Sort", choice: "Newest addition", then: "?q=a&location=1&sort=newest" },
+    { label: "Sort", choice: "Title (A to Z)", then: "?q=a&location=1" },
+  ])("choosing $choice on page 2 starts again at page 1", async ({ label, choice, then }) => {
+    serve("?q=a&location=1&sort=author&page=2", then);
+    renderWithBar(`${path}?q=a&location=1&sort=author&page=2`);
+    await shows("?q=a&location=1&sort=author&page=2");
+    await userEvent.selectOptions(await screen.findByLabelText(label), choice);
+    await shows(then);
+    expect(address()).toBe(path + then);
+  });
+
+  it("a bookmarked address shows its choices", async () => {
+    serve("?q=a&location=2&sort=newest");
+    renderWithBar(`${path}?q=a&location=2&sort=newest`);
+    await shows("?q=a&location=2&sort=newest");
+    expect(await screen.findByLabelText("Location")).toHaveDisplayValue("Kitchen");
+    expect(screen.getByLabelText("Sort")).toHaveDisplayValue("Newest addition");
+    expect(screen.getByLabelText(box)).toHaveValue("a");
+  });
+
+  it("an unknown order in the address counts as title and is not sent", async () => {
+    const calls = serve("");
+    renderWithBar(`${path}?sort=bogus`);
+    await shows("");
+    expect(screen.getByLabelText("Sort")).toHaveDisplayValue("Title (A to Z)");
+    expect(calls.every((c) => !c.path.includes("sort"))).toBe(true);
+  });
+
+  it("a location that is gone can be seen and left", async () => {
+    serve("", "?location=9");
+    renderWithBar(`${path}?location=9`);
+    await shows("?location=9");
+    expect(await screen.findByLabelText("Location")).toHaveDisplayValue("Unknown location");
+    await userEvent.selectOptions(screen.getByLabelText("Location"), "All locations");
+    await shows("");
+    expect(options("Location")).not.toContain("Unknown location");
+  });
+
+  it("says that nothing was found, naming the search and the location", async () => {
+    fakeServer({
+      ...member(role),
+      "GET /api/locations": { body: locations },
+      "GET /api/books?location=2": { body: page([]) },
+      "GET /api/books?q=zzzz&location=2": { body: page([]) },
+    });
+    renderWithBar(`${path}?location=2`);
+    expect(await screen.findByRole("heading", { name: "Nothing found" })).toBeInTheDocument();
+    expect(await screen.findByText(/No book matches in Kitchen/)).toBeInTheDocument();
+    expect(screen.queryByText(/No books yet|There are no books in the library yet/)).toBeNull();
+    await userEvent.type(screen.getByLabelText(box), "zzzz{Enter}");
+    expect(await screen.findByText(/No book matches “zzzz” in Kitchen/)).toBeInTheDocument();
   });
 });
 

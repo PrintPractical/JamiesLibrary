@@ -21,14 +21,19 @@ type SearchResult struct {
 // Search finds books by title or author (the words appear anywhere,
 // ignoring case) or by ISBN (the query is a valid ISBN-10 or -13), optionally
 // only those with a copy in locationID (0 for any). An empty query lists every
-// book. Removed books never appear. Pages count from 1 and hold PageSize books.
-func (s *Service) Search(ctx context.Context, query string, locationID int64, page int) (SearchResult, error) {
+// book. Removed books never appear. The books come in the given order, and one
+// that is not known is refused. Pages count from 1 and hold PageSize books.
+func (s *Service) Search(ctx context.Context, query string, locationID int64, order Order, page int) (SearchResult, error) {
 	query = strings.TrimSpace(strings.NewReplacer("\r", " ", "\n", " ", "\t", " ").Replace(query))
 	if hasUnsafeChars(query, false) {
 		return SearchResult{}, apperr.OnField(apperr.Invalid, "q", "The search has a character that is not allowed.")
 	}
 	if utf8.RuneCountInString(query) > MaxSearchTerm {
 		return SearchResult{}, apperr.OnField(apperr.Invalid, "q", "The search is too long: at most 200 characters.")
+	}
+	orderBy, err := order.sql()
+	if err != nil {
+		return SearchResult{}, err
 	}
 	if page < 1 {
 		page = 1
@@ -68,7 +73,7 @@ func (s *Service) Search(ctx context.Context, query string, locationID int64, pa
 		return res, nil
 	}
 	books, err := queryBooks(ctx, s.st.DB(),
-		`SELECT id, item_type, title, description, isbn13, cover, created_at FROM books WHERE `+cond+` ORDER BY search_text, id LIMIT ? OFFSET ?`,
+		`SELECT id, item_type, title, description, isbn13, cover, created_at FROM books WHERE `+cond+` ORDER BY `+orderBy+` LIMIT ? OFFSET ?`,
 		append(args, PageSize, (page-1)*PageSize)...)
 	if err != nil {
 		return SearchResult{}, err

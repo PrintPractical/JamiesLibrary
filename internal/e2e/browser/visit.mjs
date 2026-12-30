@@ -14,22 +14,25 @@ import { join } from "node:path";
 const sc = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const origin = new URL(sc.base).origin;
 const profile = mkdtempSync(join(tmpdir(), "jl-chrome-"));
+// In a process group of its own, which is ended as a whole: where the browser is started by a shell
+// script (Debian), ending only what was spawned would leave the browser itself running.
 const chrome = spawn(
   sc.chrome,
   ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--disable-dev-shm-usage",
     `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"],
-  { stdio: "ignore" },
+  { stdio: "ignore", detached: true },
 );
 let cur = null; // the visit in progress, to say where a console error came from
 const report = { requests: [], blocked: [], dialogs: [], visits: [], errors: [] };
 const done = (code) => {
-  try { chrome.kill("SIGKILL"); } catch {}
+  try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
   // A report with pictures is too big to leave on a pipe that exit would cut off: it goes to a file when told to.
   if (sc.out) writeFileSync(sc.out, JSON.stringify(report));
   else console.log(JSON.stringify(report));
   process.exit(code);
 };
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => done(1));
 setTimeout(() => { report.errors.push("driver timed out"); done(1); }, (sc.timeoutSeconds ?? 120) * 1000);
 
 // Measured in the page: what sticks out past the right or left edge, what is

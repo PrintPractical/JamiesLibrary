@@ -120,6 +120,30 @@ func TestPublicSearchIgnoresLocation(t *testing.T) {
 	}
 }
 
+// A visitor can sort as a signed-in person can, and still gets no location filter.
+func TestPublicSearchSorts(t *testing.T) {
+	c := newCatSite(t)
+	loc := c.addSortBooks()
+	c.publicOn(true)
+	check := func(q, want string) {
+		t.Helper()
+		got := []string{}
+		for _, b := range decodeAs[publicSearchBody](t, c.req("GET", "/api/public/books"+q, "", ""), 200).Books {
+			got = append(got, b.Title)
+		}
+		if fmt.Sprint(got) != want {
+			t.Errorf("%q: %v, want %s", q, got, want)
+		}
+	}
+	for q, want := range sortCases {
+		check(q, want)
+	}
+	check(fmt.Sprintf("?location=%d&sort=author", loc), sortCases["?sort=author"])
+	if rec := c.req("GET", "/api/public/books?sort=bogus", "", ""); rec.Code != 422 || !strings.Contains(rec.Body.String(), `"field":"sort"`) {
+		t.Errorf("unknown order: %d %s", rec.Code, rec.Body)
+	}
+}
+
 // Every field of every public response is on the allowlist, and nothing about
 // copies, loans, patrons or locations leaks, for a book that is on loan.
 func TestPublicResponsesHoldOnlyTheAllowlist(t *testing.T) {

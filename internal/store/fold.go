@@ -15,13 +15,21 @@ func Fold(s string) string {
 }
 
 func init() {
-	sqlite.MustRegisterDeterministicScalarFunction("fold", 1,
+	RegisterTextFunc("fold", Fold)
+}
+
+// RegisterTextFunc gives every database opened afterwards the SQL function
+// name(text), which returns f of its argument; a value that is not text comes
+// back as it is. f must always return the same for the same text. Call it from
+// a package's init: it panics if the name is taken.
+func RegisterTextFunc(name string, f func(string) string) {
+	sqlite.MustRegisterDeterministicScalarFunction(name, 1,
 		func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 			switch v := args[0].(type) {
 			case string:
-				return Fold(v), nil
+				return f(v), nil
 			case []byte:
-				return Fold(string(v)), nil
+				return f(string(v)), nil
 			default:
 				return v, nil
 			}

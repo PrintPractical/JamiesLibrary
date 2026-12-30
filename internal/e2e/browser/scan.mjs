@@ -20,19 +20,22 @@ import { join } from "node:path";
 const sc = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const origin = new URL(sc.base).origin;
 const profile = mkdtempSync(join(tmpdir(), "jl-scan-"));
+// In a process group of its own, which is ended as a whole: where the browser is started by a shell
+// script (Debian), ending only what was spawned would leave the browser itself running.
 const chrome = spawn(
   sc.chrome,
   ["--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--disable-dev-shm-usage",
     `--user-data-dir=${profile}`, "--remote-debugging-port=0", ...(sc.args ?? []), "about:blank"],
-  { stdio: "ignore" },
+  { stdio: "ignore", detached: true },
 );
 const report = { requests: [], calls: [], blocked: [], console: [], dialogs: [], visits: [], errors: [] };
 const done = (code) => {
-  try { chrome.kill("SIGKILL"); } catch {}
+  try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
   console.log(JSON.stringify(report));
   process.exit(code);
 };
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => done(1));
 setTimeout(() => { report.errors.push("driver timed out"); done(1); }, (sc.timeoutSeconds ?? 120) * 1000);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
