@@ -106,7 +106,7 @@ function Picker({ start, chosen, onToggle }: { start: number; chosen: Map<number
   const [query, setQuery] = useState<string | null>(null);
   const [bookId, setBookId] = useState(start);
 
-  const results = useLoad((signal) => (query === null ? Promise.resolve(null) : searchBooks(query, 0, 1, signal)), `q|${query}`);
+  const results = useLoad((signal) => (query === null ? Promise.resolve(null) : searchBooks({ q: query, location: 0, sort: "title", page: 1 }, signal)), `q|${query}`);
   const book = useLoad((signal) => (bookId ? getBook(String(bookId), signal) : Promise.resolve(null)), `b|${bookId}`);
 
   function submit(e: FormEvent) {

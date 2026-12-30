@@ -1,35 +1,19 @@
-import { useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { searchBooks } from "../../api/catalog";
 import { PageError } from "../../components/Errors";
 import { Pager } from "../patrons/Pager";
 import { useLoad } from "../patrons/useLoad";
 import { Cover } from "../../components/Cover";
+import { BookSearchBar, NothingFound, useBookSearch } from "./BookSearch";
 import { Availability } from "./parts";
 import "./catalog.css";
 import "./manage.css";
 
 /** /catalog: where staff find a book to edit, and the way to the other catalog tools (CAT-5, CAT-7, CAT-8). */
 export function Catalog() {
-  const params = new URLSearchParams(useLocation().search);
-  const navigate = useNavigate();
-  const q = params.get("q") ?? "";
-  const page = Math.max(1, Number(params.get("page")) || 1);
-  const [term, setTerm] = useState(q);
-  const results = useLoad((signal) => searchBooks(q, 0, page, signal), `${q}|${page}`);
-
-  function go(nextQ: string, nextPage: number) {
-    const p = new URLSearchParams();
-    if (nextQ) p.set("q", nextQ);
-    if (nextPage > 1) p.set("page", String(nextPage));
-    const qs = p.toString();
-    navigate(qs ? `?${qs}` : ".");
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    go(term.trim(), 1);
-  }
+  const search = useBookSearch();
+  const { q, location, sort, page, change } = search;
+  const results = useLoad((signal) => searchBooks({ q, location, sort, page }, signal), `${location}|${sort}|${page}|${q}`);
 
   return (
     <div className="stack browse">
@@ -45,23 +29,7 @@ export function Catalog() {
           Print labels
         </Link>
       </div>
-      <form className="card catalog-search" role="search" onSubmit={submit}>
-        <div className="field grow">
-          <label htmlFor="cat-q">Find a book to change</label>
-          <input
-            id="cat-q"
-            className="input"
-            type="search"
-            value={term}
-            maxLength={200}
-            placeholder="Title, author or ISBN"
-            onChange={(e) => setTerm(e.target.value)}
-          />
-        </div>
-        <button type="submit" className="btn btn-primary">
-          Search
-        </button>
-      </form>
+      <BookSearchBar search={search} label="Find a book to change" />
       {results.state.status === "loading" && (
         <p className="muted" role="status">
           Loading books…
@@ -70,10 +38,14 @@ export function Catalog() {
       {results.state.status === "error" && <PageError error={results.state.error} onRetry={results.reload} />}
       {results.state.status === "ready" &&
         (results.state.data.books.length === 0 ? (
-          <div className="card">
-            <h2>{q ? "Nothing found" : "No books yet"}</h2>
-            <p className="muted">{q ? `No book matches “${q}”. Check the spelling, or try fewer words.` : "Add the first book to start the catalog."}</p>
-          </div>
+          q || location ? (
+            <NothingFound search={search} />
+          ) : (
+            <div className="card">
+              <h2>No books yet</h2>
+              <p className="muted">Add the first book to start the catalog.</p>
+            </div>
+          )
         ) : (
           <>
             <ul className="card books" aria-label="Books">
@@ -90,7 +62,7 @@ export function Catalog() {
                 </li>
               ))}
             </ul>
-            <Pager page={results.state.data.page} perPage={results.state.data.perPage} total={results.state.data.total} onPage={(p) => go(q, p)} />
+            <Pager page={results.state.data.page} perPage={results.state.data.perPage} total={results.state.data.total} onPage={(p) => change({ page: p })} />
           </>
         ))}
     </div>
